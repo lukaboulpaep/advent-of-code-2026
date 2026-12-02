@@ -4,9 +4,13 @@ const input = @embedFile("input/day01.txt");
 const Number = u16;
 
 pub fn main(init: std.process.Init) !void {
-    const result = try findThreeMostCommonNumbers(init.gpa, input);
-    std.debug.print("The three most common numbers: {d}, {d}, {d}\n", .{ result[0], result[1], result[2] });
-    std.debug.print("Their product: {d}\n", .{product(result)});
+    const most = try findThreeMostCommonNumbers(init.gpa, input);
+    std.debug.print("The three most common numbers: {d}, {d}, {d}\n", .{ most[0], most[1], most[2] });
+    std.debug.print("Their product: {d}\n", .{product(most)});
+
+    const least = try findThreeLeastCommonNumbers(init.gpa, input);
+    std.debug.print("The three least common numbers: {d}, {d}, {d}\n", .{ least[0], least[1], least[2] });
+    std.debug.print("Their product: {d}\n", .{product(least)});
 }
 
 fn product(numbers: [3]Number) u64 {
@@ -14,6 +18,18 @@ fn product(numbers: [3]Number) u64 {
 }
 
 fn findThreeMostCommonNumbers(allocator: std.mem.Allocator, text: []const u8) ![3]Number {
+    return findFirstThree(allocator, text, isMoreCommon);
+}
+
+fn findThreeLeastCommonNumbers(allocator: std.mem.Allocator, text: []const u8) ![3]Number {
+    return findFirstThree(allocator, text, isLessCommon);
+}
+
+fn findFirstThree(
+    allocator: std.mem.Allocator,
+    text: []const u8,
+    comptime comesFirst: fn (void, NumberCount, NumberCount) bool,
+) ![3]Number {
     var counts = std.AutoHashMap(Number, u32).init(allocator);
     defer counts.deinit();
 
@@ -46,7 +62,7 @@ fn findThreeMostCommonNumbers(allocator: std.mem.Allocator, text: []const u8) ![
                 three[i] = .{ .number = entry.key_ptr.*, .count = entry.value_ptr.* };
             }
 
-            std.mem.sort(NumberCount, &three, {}, isMoreCommon);
+            std.mem.sort(NumberCount, &three, {}, comesFirst);
             return .{ three[0].number, three[1].number, three[2].number };
         },
         else => {},
@@ -60,7 +76,7 @@ fn findThreeMostCommonNumbers(allocator: std.mem.Allocator, text: []const u8) ![
         try number_counts.append(allocator, .{ .number = entry.key_ptr.*, .count = entry.value_ptr.* });
     }
 
-    std.mem.sort(NumberCount, number_counts.items, {}, isMoreCommon);
+    std.mem.sort(NumberCount, number_counts.items, {}, comesFirst);
 
     const sorted = number_counts.items;
     return .{ sorted[0].number, sorted[1].number, sorted[2].number };
@@ -76,36 +92,47 @@ fn isMoreCommon(_: void, a: NumberCount, b: NumberCount) bool {
     return a.number < b.number;
 }
 
-test "excercise example" {
-    const example =
-        \\57
-        \\57
-        \\55
-        \\57
-        \\76
-        \\78
-        \\57
-        \\45
-        \\43
-        \\78
-        \\43
-        \\76
-        \\43
-        \\78
-        \\57
-        \\45
-        \\57
-        \\76
-        \\43
-        \\43
-        \\76
-    ;
-    // 57 appears 6 times, 43 appears 5 times, 76 appears 4 times.
+fn isLessCommon(_: void, a: NumberCount, b: NumberCount) bool {
+    if (a.count != b.count) return a.count < b.count;
+    return a.number < b.number;
+}
+
+// 57 appears 6 times, 43 5 times, 76 4 times, 78 3 times, 45 twice and 55 once.
+const example =
+    \\57
+    \\57
+    \\55
+    \\57
+    \\76
+    \\78
+    \\57
+    \\45
+    \\43
+    \\78
+    \\43
+    \\76
+    \\43
+    \\78
+    \\57
+    \\45
+    \\57
+    \\76
+    \\43
+    \\43
+    \\76
+;
+
+test "example day01 part 1" {
     try std.testing.expectEqual([3]Number{ 57, 43, 76 }, try findThreeMostCommonNumbers(std.testing.allocator, example));
+}
+
+test "example day01 part 2" {
+    try std.testing.expectEqual([3]Number{ 55, 45, 78 }, try findThreeLeastCommonNumbers(std.testing.allocator, example));
 }
 
 test "ties are ordered smallest first" {
     try std.testing.expectEqual([3]Number{ 3, 5, 9 }, try findThreeMostCommonNumbers(std.testing.allocator, "9\n5\n3\n"));
+    try std.testing.expectEqual([3]Number{ 3, 5, 9 }, try findThreeLeastCommonNumbers(std.testing.allocator, "9\n5\n3\n"));
 }
 
 test "number too big for Number returns Overflow" {
